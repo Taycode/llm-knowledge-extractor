@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Knowledge Extractor</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #1a202c;
+            background: #f7fafc;
+            min-height: 100vh;
+            padding: 0;
+        }
+
+        .hero {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 60px 20px;
+            text-align: center;
+            color: white;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .hero h1 {
+            font-size: 3em;
+            margin-bottom: 15px;
+            font-weight: 700;
+            letter-spacing: -1px;
+        }
+
+        .hero .subtitle {
+            font-size: 1.25em;
+            opacity: 0.95;
+            font-weight: 400;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        @media (max-width: 1024px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 32px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.1);
+            border: 1px solid #e2e8f0;
+        }
+
+        .card h2 {
+            margin-bottom: 24px;
+            color: #2d3748;
+            font-size: 1.75em;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 240px;
+            padding: 16px;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 15px;
+            font-family: inherit;
+            resize: vertical;
+            transition: all 0.2s;
+            background: #f7fafc;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            background: white;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 14px 32px;
+            font-size: 16px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 16px;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+            width: 100%;
+        }
+
+        .button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .button:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 30px;
+            color: #667eea;
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .spinner {
+            border: 4px solid #e2e8f0;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 16px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .result {
+            display: none;
+            margin-top: 24px;
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        .result.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .result h3 {
+            margin-bottom: 20px;
+            color: #2d3748;
+            font-size: 1.35em;
+            font-weight: 700;
+        }
+
+        .result-item {
+            margin-bottom: 16px;
+            padding: 18px;
+            background: linear-gradient(to right, #f7fafc 0%, #ffffff 100%);
+            border-radius: 12px;
+            border-left: 4px solid #667eea;
+            transition: all 0.2s;
+        }
+
+        .result-item:hover {
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            transform: translateX(4px);
+        }
+
+        .result-label {
+            font-weight: 600;
+            color: #667eea;
+            margin-bottom: 8px;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .result-value {
+            color: #2d3748;
+            line-height: 1.6;
+        }
+
+        .tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .tag {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 6px 14px;
+            border-radius: 24px;
+            font-size: 13px;
+            font-weight: 500;
+            box-shadow: 0 2px 4px rgba(102, 126, 234, 0.2);
+        }
+
+        .sentiment {
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 24px;
+            font-weight: 600;
+            font-size: 14px;
+            text-transform: capitalize;
+        }
+
+        .sentiment.positive {
+            background: #c6f6d5;
+            color: #22543d;
+            box-shadow: 0 2px 4px rgba(72, 187, 120, 0.2);
+        }
+
+        .sentiment.neutral {
+            background: #bee3f8;
+            color: #2c5282;
+            box-shadow: 0 2px 4px rgba(66, 153, 225, 0.2);
+        }
+
+        .sentiment.negative {
+            background: #fed7d7;
+            color: #742a2a;
+            box-shadow: 0 2px 4px rgba(245, 101, 101, 0.2);
+        }
+
+        .search-box {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .search-input {
+            flex: 1;
+            padding: 14px 18px;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 15px;
+            transition: all 0.2s;
+            background: #f7fafc;
+        }
+
+        .search-input:focus {
+            outline: none;
+            border-color: #667eea;
+            background: white;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .search-button {
+            padding: 14px 28px;
+            white-space: nowrap;
+        }
+
+        .search-results {
+            max-height: 700px;
+            overflow-y: auto;
+            padding-right: 8px;
+        }
+
+        .search-results::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .search-results::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+
+        .search-results::-webkit-scrollbar-thumb {
+            background: #cbd5e0;
+            border-radius: 10px;
+        }
+
+        .search-results::-webkit-scrollbar-thumb:hover {
+            background: #a0aec0;
+        }
+
+        .search-item {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 16px;
+            border: 1px solid #e2e8f0;
+            border-left: 4px solid #764ba2;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .search-item:hover {
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            transform: translateY(-2px);
+        }
+
+        .search-item-title {
+            font-weight: 700;
+            color: #2d3748;
+            margin-bottom: 10px;
+            font-size: 1.15em;
+        }
+
+        .search-item-summary {
+            color: #4a5568;
+            margin-bottom: 12px;
+            font-size: 0.95em;
+            line-height: 1.6;
+        }
+
+        .search-item-meta {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .error {
+            background: #fed7d7;
+            color: #742a2a;
+            padding: 16px;
+            border-radius: 12px;
+            margin-top: 16px;
+            display: none;
+            border-left: 4px solid #f56565;
+        }
+
+        .error.active {
+            display: block;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #a0aec0;
+        }
+
+        .empty-state-icon {
+            font-size: 4em;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+
+        .empty-state p {
+            font-size: 1.1em;
+        }
+    </style>
+</head>
+<body>
+    <div class="hero">
+        <h1>🧠 LLM Knowledge Extractor</h1>
+        <p class="subtitle">Extract structured insights from unstructured text using AI</p>
+    </div>
+
+    <div class="container">
+        <div class="main-content">
+            <!-- Left Panel: Text Input -->
+            <div class="card">
+                <h2>📝 Analyze Text</h2>
+                <textarea 
+                    id="inputText" 
+                    placeholder="Paste your text here... (article, blog post, research paper, etc.)"
+                ></textarea>
+                <button class="button" id="analyzeBtn" onclick="analyzeText()">
+                    ✨ Analyze Text
+                </button>
+
+                <div class="loading" id="loading">
+                    <div class="spinner"></div>
+                    <p>Analyzing with AI...</p>
+                </div>
+
+                <div class="error" id="error"></div>
+
+                <div class="result" id="result">
+                    <h3>Analysis Results</h3>
+                    
+                    <div class="result-item">
+                        <div class="result-label">📌 Title</div>
+                        <div class="result-value" id="resultTitle"></div>
+                    </div>
+
+                    <div class="result-item">
+                        <div class="result-label">📄 Summary</div>
+                        <div class="result-value" id="resultSummary"></div>
+                    </div>
+
+                    <div class="result-item">
+                        <div class="result-label">💭 Sentiment</div>
+                        <div id="resultSentiment"></div>
+                    </div>
+
+                    <div class="result-item">
+                        <div class="result-label">🏷️ Key Topics</div>
+                        <div class="tags" id="resultTopics"></div>
+                    </div>
+
+                    <div class="result-item">
+                        <div class="result-label">🔑 Keywords</div>
+                        <div class="tags" id="resultKeywords"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Panel: Search -->
+            <div class="card">
+                <h2>🔍 Search Analyses</h2>
+                <div class="search-box">
+                    <input 
+                        type="text" 
+                        class="search-input" 
+                        id="searchInput" 
+                        placeholder="Search by topic or keyword..."
+                        onkeypress="handleSearchKeypress(event)"
+                    >
+                    <button class="button search-button" onclick="searchAnalyses()">Search</button>
+                </div>
+
+                <div class="search-results" id="searchResults">
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📊</div>
+                        <p>No analyses yet. Analyze some text to get started!</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = '/api/v1';
+
+        // Load recent analyses on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            loadRecentAnalyses();
+        });
+
+        async function analyzeText() {
+            const inputText = document.getElementById('inputText').value.trim();
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            const loading = document.getElementById('loading');
+            const result = document.getElementById('result');
+            const error = document.getElementById('error');
+
+            // Validate input
+            if (!inputText) {
+                showError('Please enter some text to analyze');
+                return;
+            }
+
+            // Show loading state
+            analyzeBtn.disabled = true;
+            loading.classList.add('active');
+            result.classList.remove('active');
+            error.classList.remove('active');
+
+            try {
+                const response = await fetch(`${API_BASE}/analyze`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ text: inputText }),
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.detail || 'Analysis failed');
+                }
+
+                const data = await response.json();
+                displayResult(data);
+                
+                // Refresh search results
+                loadRecentAnalyses();
+
+            } catch (err) {
+                showError(err.message);
+            } finally {
+                analyzeBtn.disabled = false;
+                loading.classList.remove('active');
+            }
+        }
+
+        function displayResult(data) {
+            const result = document.getElementById('result');
+            
+            document.getElementById('resultTitle').textContent = data.title || 'No title detected';
+            document.getElementById('resultSummary').textContent = data.summary;
+            
+            // Sentiment with color coding
+            const sentimentEl = document.getElementById('resultSentiment');
+            sentimentEl.innerHTML = `<span class="sentiment ${data.sentiment}">${data.sentiment.toUpperCase()}</span>`;
+            
+            // Topics as tags
+            const topicsEl = document.getElementById('resultTopics');
+            topicsEl.innerHTML = data.topics.map(topic => 
+                `<span class="tag">${topic}</span>`
+            ).join('');
+            
+            // Keywords as tags
+            const keywordsEl = document.getElementById('resultKeywords');
+            keywordsEl.innerHTML = data.keywords.map(keyword => 
+                `<span class="tag">${keyword}</span>`
+            ).join('');
+            
+            result.classList.add('active');
+        }
+
+        async function searchAnalyses() {
+            const query = document.getElementById('searchInput').value.trim();
+            const searchResults = document.getElementById('searchResults');
+
+            searchResults.innerHTML = '<div class="loading active"><div class="spinner"></div><p>Searching...</p></div>';
+
+            try {
+                const url = query 
+                    ? `${API_BASE}/search?query=${encodeURIComponent(query)}`
+                    : `${API_BASE}/analyses?limit=20`;
+
+                const response = await fetch(url);
+
+                if (!response.ok) {
+                    throw new Error('Search failed');
+                }
+
+                const data = await response.json();
+                displaySearchResults(data.results);
+
+            } catch (err) {
+                searchResults.innerHTML = `<div class="error active">${err.message}</div>`;
+            }
+        }
+
+        async function loadRecentAnalyses() {
+            const searchResults = document.getElementById('searchResults');
+            
+            try {
+                const response = await fetch(`${API_BASE}/analyses?limit=20`);
+                
+                if (!response.ok) {
+                    throw new Error('Failed to load analyses');
+                }
+
+                const data = await response.json();
+                displaySearchResults(data.results);
+
+            } catch (err) {
+                console.error('Error loading analyses:', err);
+            }
+        }
+
+        function displaySearchResults(results) {
+            const searchResults = document.getElementById('searchResults');
+
+            if (!results || results.length === 0) {
+                searchResults.innerHTML = '<div class="empty-state"><p>No results found</p></div>';
+                return;
+            }
+
+            searchResults.innerHTML = results.map(item => `
+                <div class="search-item">
+                    <div class="search-item-title">${item.title || 'Untitled'}</div>
+                    <div class="search-item-summary">${item.summary}</div>
+                    <div class="search-item-meta">
+                        <span class="sentiment ${item.sentiment}">${item.sentiment}</span>
+                        ${item.topics.map(t => `<span class="tag">${t}</span>`).join(' ')}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function handleSearchKeypress(event) {
+            if (event.key === 'Enter') {
+                searchAnalyses();
+            }
+        }
+
+        function showError(message) {
+            const error = document.getElementById('error');
+            error.textContent = message;
+            error.classList.add('active');
+            
+            setTimeout(() => {
+                error.classList.remove('active');
+            }, 5000);
+        }
+    </script>
+</body>
+</html>
+
+
